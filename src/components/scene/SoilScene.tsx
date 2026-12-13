@@ -19,6 +19,7 @@ import {
   vec3,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
+import { type Building as BuildingSpec, damageProgress, FLOOR_HEIGHT_M, tiltAt } from "@/engine/building";
 import { COLUMN_DEPTH_M, type LayerKind, type Scenario, type SoilType } from "@/engine/simulate";
 import { useSim, type ViewMode } from "@/store/useSim";
 
@@ -34,8 +35,12 @@ const EJECTA_PER_SPOT = 40;
 export const VERTICAL_EXAGGERATION = 10;
 /** Scene metres per g of acceleration. This module only loads in the browser. */
 const SHAKE_SCALE = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0.32 : 1.6;
-const BUILDING_WIDTH = 8;
-const MAX_TILT_RAD = 0.21;
+const BUILDING_DEPTH = 7;
+/** Puts the facade on the cut face, so the piles can be shown in section. */
+const BUILDING_Z = LENGTH / 2 - BUILDING_DEPTH / 2 - 0.1;
+/** Fraction of its height a storey keeps once crushed. */
+const CRUSHED_HEIGHT = 0.22;
+const DEBRIS = 160;
 
 const LAYER_COLORS: Record<Exclude<LayerKind, "sand">, THREE.Color> = {
   cap: new THREE.Color("#6e4f35"),
@@ -225,37 +230,149 @@ function frameState() {
   };
 }
 
-function Building() {
-  const group = useRef<THREE.Group>(null);
-  const windows = useMemo(() => {
-    const items: [number, number][] = [];
-    for (let floor = 0; floor < 6; floor++) {
-      for (let col = 0; col < 3; col++) items.push([(col - 1) * 2.3, 1.8 + floor * 2.3]);
-    }
-    return items;
-  }, []);
+/** The building sits at the left edge so there is room to fall to the right. */
+function buildingCenterX(building: BuildingSpec) {
+  return -WIDTH / 2 + 1 + building.widthM / 2;
+}
 
-  useFrame(() => {
-    if (!group.current) return;
-    const { settle, shake } = frameState();
-    group.current.position.set(shake - 6, -settle, 0);
-    // Illustrative: 30% of the settlement is treated as differential.
-    group.current.rotation.z = Math.min(MAX_TILT_RAD, Math.atan((0.3 * settle) / BUILDING_WIDTH));
-  });
+function smooth(value: number) {
+  const t = THREE.MathUtils.clamp(value, 0, 1);
+  return t * t * (3 - 2 * t);
+}
 
+const hash = (i: number, salt: number) => {
+  const value = Math.sin(i * 127.1 + salt * 311.7) * 43758.5453;
+  return value - Math.floor(value);
+};
+
+function Storey({ width }: { width: number }) {
+  const columns = Math.max(2, Math.round(width / 2.6));
+  const spacing = width / columns;
   return (
-    <group ref={group}>
-      <mesh position={[0, 7.5, 0]}>
-        <boxGeometry args={[BUILDING_WIDTH, 15, 7]} />
+    <group>
+      <mesh position={[0, FLOOR_HEIGHT_M / 2, 0]}>
+        <boxGeometry args={[width, FLOOR_HEIGHT_M - 0.12, BUILDING_DEPTH]} />
         <meshStandardMaterial color="#9aa3ad" roughness={0.75} />
       </mesh>
-      {windows.map(([x, y]) => (
-        <mesh key={`${x}-${y}`} position={[x, y, 3.52]}>
+      <mesh position={[0, FLOOR_HEIGHT_M - 0.06, 0]}>
+        <boxGeometry args={[width + 0.2, 0.14, BUILDING_DEPTH + 0.2]} />
+        <meshStandardMaterial color="#6f7780" roughness={0.9} />
+      </mesh>
+      {Array.from({ length: columns }, (_, c) => (
+        <mesh key={c} position={[(c - (columns - 1) / 2) * spacing, FLOOR_HEIGHT_M / 2, BUILDING_DEPTH / 2 + 0.02]}>
           <planeGeometry args={[1.3, 1.3]} />
           <meshStandardMaterial color="#26394d" roughness={0.25} metalness={0.4} />
         </mesh>
       ))}
     </group>
+  );
+}
+
+function Building() {
+  const building = useSim((s) => s.building);
+  const capThicknessM = useSim((s) => s.scenario.capThicknessM);
+  const sandThicknessM = useSim((s) => s.scenario.sandThicknessM);
+  const pivot = useRef<THREE.Group>(null);
+  const storeys = useRef<(THREE.Group | null)[]>([]);
+  const { floors, widthM } = building;
+  const onPiles = building.foundation === "pilotes";
+  // Piles reach just into the firm layer.
+  const pileLength = Math.min(COLUMN_DEPTH_M - 0.5, capThicknessM + sandThicknessM + 1.5);
+
+  // Stateless like the grains: the pose depends only on the playhead.
+  useFrame(() => {
+    if (!pivot.current) return;
+    const { buildingResult, playhead } = useSim.getState();
+    const { settle, shake } = frameState();
+    const tilt = tiltAt(buildingResult, playhead);
+    // Rotating about the right edge lifts the left one; sinking hides that while the tilt is small.
+    const sink = 0.5 * widthM * Math.sin(tilt) * Math.cos(tilt);
+    pivot.current.position.set(
+      buildingCenterX(building) + widthM / 2 + shake,
+      -(onPiles ? 0 : settle) - sink,
+      BUILDING_Z,
+    );
+    pivot.current.rotation.z = -tilt;
+
+    const damage = buildingResult.outcome === "colapso" ? damageProgress(buildingResult, playhead) : 0;
+    let y = 0;
+    for (let i = 0; i < floors; i++) {
+      const storey = storeys.current[i];
+      if (!storey) continue;
+      const delay = (0.55 * i) / floors;
+      const crushed = smooth((damage - delay) / 0.45);
+      const squash = 1 - (1 - CRUSHED_HEIGHT) * crushed;
+      storey.scale.y = squash;
+      storey.position.set(
+        -widthM / 2 + (hash(i, 1) - 0.5) * 1.8 * crushed,
+        y,
+        (hash(i, 2) - 0.5) * 1.2 * crushed,
+      );
+      storey.rotation.set(0, (hash(i, 3) - 0.5) * 0.3 * crushed, (hash(i, 4) - 0.5) * 0.12 * crushed);
+      y += FLOOR_HEIGHT_M * squash;
+    }
+  });
+
+  return (
+    <group ref={pivot}>
+      {Array.from({ length: floors }, (_, i) => (
+        <group key={i} ref={(el) => void (storeys.current[i] = el)}>
+          <Storey width={widthM} />
+        </group>
+      ))}
+      {onPiles &&
+        [BUILDING_DEPTH / 2, -BUILDING_DEPTH / 2 + 0.6].map((z) =>
+          [-1, 0, 1].map((side) => (
+            <mesh
+              key={`${z}-${side}`}
+              position={[-widthM / 2 + side * (widthM / 2 - 0.6), -pileLength / 2, z]}
+            >
+              <cylinderGeometry args={[0.32, 0.32, pileLength, 12]} />
+              <meshStandardMaterial color="#b9bec4" roughness={0.8} />
+            </mesh>
+          )),
+        )}
+    </group>
+  );
+}
+
+/** Rubble thrown out by a collapse. */
+function Debris() {
+  const mesh = useRef<THREE.InstancedMesh>(null);
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+
+  useFrame(() => {
+    if (!mesh.current) return;
+    const { building, buildingResult, playhead } = useSim.getState();
+    const { settle, shake } = frameState();
+    const damage = buildingResult.outcome === "colapso" ? damageProgress(buildingResult, playhead) : 0;
+    mesh.current.visible = damage > 0;
+    if (damage === 0) return;
+    const height = building.floors * FLOOR_HEIGHT_M;
+    for (let i = 0; i < DEBRIS; i++) {
+      const fall = THREE.MathUtils.clamp((damage - 0.4 * hash(i, 5)) / 0.6, 0, 1);
+      const angle = hash(i, 6) * Math.PI * 2;
+      const reach = fall * (0.6 + 2.6 * hash(i, 7));
+      const startY = hash(i, 8) * height * 0.8;
+      const size = fall > 0 ? 0.12 + 0.33 * hash(i, 9) : 0;
+      dummy.position.set(
+        buildingCenterX(building) + shake + Math.cos(angle) * (building.widthM / 2 + reach),
+        (building.foundation === "pilotes" ? 0 : -settle) + size / 2 + startY * (1 - fall * fall),
+        THREE.MathUtils.clamp(BUILDING_Z + Math.sin(angle) * (BUILDING_DEPTH / 2 + reach), -LENGTH / 2 + 0.4, LENGTH / 2 - 0.4),
+      );
+      dummy.rotation.set(hash(i, 10) * 6 * fall, hash(i, 11) * 6, hash(i, 12) * 6 * fall);
+      dummy.scale.setScalar(size);
+      dummy.updateMatrix();
+      mesh.current.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.current.instanceMatrix.needsUpdate = true;
+  });
+
+  return (
+    <instancedMesh ref={mesh} args={[undefined, undefined, DEBRIS]} frustumCulled={false} visible={false}>
+      <boxGeometry args={[1, 1, 1]} />
+      <meshStandardMaterial color="#8b9198" roughness={0.95} />
+    </instancedMesh>
   );
 }
 
@@ -265,8 +382,8 @@ const SPOTS: [number, number][] = [
   [11, 1.5],
   [5, -1.5],
   [9, -4],
-  [-12, 4.5],
-  [-11.5, -3],
+  [-12, -3.6],
+  [-8.5, -4.2],
 ];
 
 function SandBoils() {
@@ -290,10 +407,10 @@ function SandBoils() {
       if (!ejecta.current) return;
       for (let p = 0; p < EJECTA_PER_SPOT; p++) {
         const index = s * EJECTA_PER_SPOT + p;
-        const hash = (p * 0.61803) % 1;
-        const age = (clock.current * 0.55 + hash) % 1;
-        const height = growth * (1 + 2.5 * hash) * 4 * age * (1 - age);
-        const angle = hash * 40;
+        const phase = (p * 0.61803) % 1;
+        const age = (clock.current * 0.55 + phase) % 1;
+        const height = growth * (1 + 2.5 * phase) * 4 * age * (1 - age);
+        const angle = phase * 40;
         const spread = 0.15 + age * 0.7;
         const size = growth > 0.01 ? 0.09 : 0;
         matrix.makeScale(size, size, size);
@@ -433,6 +550,7 @@ export default function SoilScene() {
       <Grains />
       <WaterTable />
       <Building />
+      <Debris />
       <SandBoils />
       <DepthScale />
       <OrbitControls

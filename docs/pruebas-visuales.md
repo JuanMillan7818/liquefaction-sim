@@ -2,7 +2,7 @@
 
 Comprueban que lo que se ve coincide con lo que calcula el motor. Valores obtenidos del simulador con WebGPU, a 1440×900.
 
-**Antes de cada prueba:** en Escenario elige **Inspirado en Niigata 1964** y en la vista elige **Realista**. Ese escenario es la referencia: Mw 7.5, 30 km, arena, saturación 100%, (N₁)₆₀ 8, finos 5%, capa 10 m, costra 0.5 m, freático 1 m.
+**Antes de cada prueba:** en Escenario elige **Inspirado en Niigata 1964** y en la vista elige **Realista**. Ese escenario es la referencia: Mw 7.5, 30 km, arena, saturación 100%, (N₁)₆₀ 8, finos 5%, capa 10 m, costra 0.5 m, freático 1 m. En Edificio deja: caída calculada, 6 pisos, 8 m, superficial, sismorresistente. Cambiar de escenario no cambia el edificio.
 
 **Cómo mover el tiempo:** arrastra la línea de tiempo inferior hasta que el reloj de la derecha marque el valor indicado. No hace falta exactitud.
 
@@ -16,9 +16,9 @@ Comprueban que lo que se ve coincide con lo que calcula el motor. Valores obteni
 | --- | --- | --- |
 | Reloj 0 s | Arena beige, edificio recto, sin volcanes, sin movimiento | 0.19 g · FS 0.44 · muy alta (LPI 34) · 0 / 40 cm |
 | Pulsa **Iniciar sismo** | Bloque y edificio oscilan de lado a lado | Curva de `ru` sube; cursor naranja avanza |
-| Hacia 5 s | Capa de 1 a 10.5 m se vuelve gris azulada; los granos vibran; salen volcanes con chorros | Mensaje "Licuefacción…"; `ru` = 1 |
-| Hacia 24 s | Termina la oscilación; edificio aún recto; volcanes activos | Sigue 0 / 40 cm |
-| Fin, 10.2 h | Arena vuelve a beige, suelo unos 4 m más bajo por la exageración ×10, edificio inclinado, sin volcanes | 40 / 40 cm · mensaje "Presión disipada…" |
+| Hacia 5 s | Capa de 1 a 10.5 m se vuelve gris azulada; los granos vibran; salen volcanes con chorros; el edificio empieza a girar hacia la derecha | Mensaje "Licuefacción…"; `ru` = 1 |
+| Hacia 24 s | Termina la oscilación; edificio ya volcado (desde unos 13 s); volcanes activos | Sigue 0 / 40 cm |
+| Fin, 10.2 h | Arena vuelve a beige, suelo unos 4 m más bajo por la exageración ×10, edificio tumbado, sin volcanes | 40 / 40 cm · mensaje "Presión disipada…" |
 
 Tarda unos 40 s a velocidad 1x. Las capas de 10 m hacia abajo no deben cambiar de color.
 
@@ -27,7 +27,7 @@ Tarda unos 40 s a velocidad 1x. Las capas de 10 m hacia abajo no deben cambiar d
 1. Lleva el tiempo al final (10.2 h).
 2. Vuelve a unos 10 s.
 
-**Esperado:** edificio otra vez recto, suelo a su altura inicial, capa gris azulada, volcanes activos, 0 / 40 cm.
+**Esperado:** edificio a medio volcar (unos 27°), suelo a su altura inicial, capa gris azulada, volcanes activos, 0 / 40 cm. A 0 s vuelve a estar recto.
 
 ## P3. Saturación de agua
 
@@ -131,11 +131,35 @@ Cambiar de vista no altera números, tiempo ni posición de la escena.
 | --- | --- | --- | --- | --- |
 | Niigata 1964 | 0.19 g | 0.44 | muy alta (34) | 40 cm |
 | Christchurch 2011 | 0.29 g | 0.73 | alta (10) | 21 cm |
+| Colombia 2026 | 0.43 g | 0.33 | muy alta (31) | 22 cm |
 | Kobe 1995 | 0.27 g | 0.53 | muy alta (26) | 39 cm |
 | Control: arena densa | 0.19 g | no licuable | nula (0) | 0 cm |
 
 Kobe no tiene costra: la arena debe llegar a la superficie, bajo la franja de césped.
 
+## P13. Caída del edificio
+
+Cada fila parte del edificio de referencia y cambia solo lo indicado. Mira el resultado al final de la línea de tiempo.
+
+| Escenario | Cambio | Resultado | Escena |
+| --- | --- | --- | --- |
+| Niigata 1964 | ninguno | vuelco, 90° | Gira entero y queda tumbado a la derecha |
+| Niigata 1964 | 3 pisos | inclinado, 9° | Se hunde de un lado, sin caer |
+| Niigata 1964 | Pilotes | en pie, 0° | El suelo baja y deja ver la parte alta de los pilotes |
+| Colombia 2026 | ninguno | inclinado, 22° | Se hunde de un lado, sin caer |
+| Colombia 2026 | Frágil | colapso | Los pisos se aplastan de abajo hacia arriba, con escombros |
+| Colombia 2026 | Pilotes | en pie, 0° | Igual que Niigata con pilotes |
+| Control: arena densa | ninguno | en pie, 0° | Solo oscila |
+| Control: arena densa | Caída: Vuelco | vuelco (forzado), 90° | Vuelca aunque el suelo no se licúa |
+| Control: arena densa | Caída: Colapso | colapso (forzado) | Colapsa aunque la estructura resistiría |
+
+## P14. Escenario personalizado
+
+1. Elige **Personalizado** y pon Magnitud 8.
+2. Elige Kobe y vuelve a **Personalizado**.
+
+**Esperado:** recupera Magnitud 8. En **Aceleración pico**, al pulsar **Registrada** desaparece Distancia y aparece un control en g. Los valores se pierden al recargar la página.
+
 ## Lo que estas pruebas no validan
 
-Confirman coherencia interna, no que el modelo sea correcto frente a la realidad. La precisión física requiere revisar las ecuaciones contra sus fuentes. La inclinación del edificio y los volcanes son ilustrativos.
+Confirman coherencia interna, no que el modelo sea correcto frente a la realidad. La precisión física requiere revisar las ecuaciones contra sus fuentes. Los umbrales de caída del edificio son didácticos y los volcanes son ilustrativos.

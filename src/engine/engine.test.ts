@@ -23,6 +23,7 @@ const base: Scenario = {
   finesPct: 5,
   soilType: "arena",
   saturationPct: 100,
+  pgaG: null,
 };
 
 describe("empirical relations", () => {

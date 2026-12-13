@@ -39,6 +39,8 @@ export interface Scenario {
   soilType: SoilType;
   /** Degree of saturation below the water table, %. */
   saturationPct: number;
+  /** Recorded or user-set peak acceleration, g. Null estimates it from magnitude and distance. */
+  pgaG: number | null;
 }
 
 interface LayerProps {
@@ -151,7 +153,7 @@ export function simulate(scenario: Scenario): SimulationResult {
   const cv = new Float32Array(cells);
   const saturated = new Uint8Array(cells);
 
-  const pga = peakGroundAcceleration(scenario.magnitude, scenario.distanceKm);
+  const pga = scenario.pgaG ?? peakGroundAcceleration(scenario.magnitude, scenario.distanceKm);
   const msf = magnitudeScalingFactor(scenario.magnitude);
   const neq = equivalentCycles(scenario.magnitude);
   const saturation = scenario.saturationPct / 100;

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { buildingExplanation, type Outcome, tiltAt } from "@/engine/building";
 import { maxRuAt, type SimulationResult } from "@/engine/simulate";
 import { useSim } from "@/store/useSim";
 import { EquationsPanel } from "./EquationsPanel";
@@ -15,6 +16,38 @@ const SEVERITY_STYLE: Record<SimulationResult["severity"], string> = {
   alta: "text-orange-400",
   "muy alta": "text-red-400",
 };
+
+const OUTCOME_STYLE: Record<Outcome, string> = {
+  "en pie": "text-emerald-300",
+  inclinado: "text-yellow-300",
+  vuelco: "text-red-400",
+  colapso: "text-red-400",
+};
+
+function BuildingMetrics() {
+  const building = useSim((s) => s.buildingResult);
+  const playhead = useSim((s) => s.playhead);
+  const { capacityKpa, loadKpa, demandG, strengthG, outcome, forced } = building;
+  return (
+    <section>
+      <h2 className="panel-title">Edificio</h2>
+      <dl className="m-0 grid grid-cols-2 gap-2">
+        <Metric
+          label={forced ? "Resultado (forzado)" : "Resultado final"}
+          value={outcome}
+          valueClass={OUTCOME_STYLE[outcome]}
+        />
+        <Metric label="Inclinación" value={`${((tiltAt(building, playhead) * 180) / Math.PI).toFixed(0)}°`} />
+        <Metric
+          label="Capacidad / carga (kPa)"
+          value={capacityKpa === Infinity ? "suficiente" : `${capacityKpa.toFixed(0)} / ${loadKpa}`}
+        />
+        <Metric label="Sacudida / resist. (g)" value={`${demandG.toFixed(2)} / ${strengthG.toFixed(2)}`} />
+      </dl>
+      <p className="mt-2 text-xs leading-snug text-stone-400">{buildingExplanation(building)}</p>
+    </section>
+  );
+}
 
 function Metric({ label, value, valueClass = "text-stone-50" }: { label: string; value: string; valueClass?: string }) {
   return (
@@ -64,6 +97,8 @@ export function ResultsPanel() {
           />
         </dl>
       </section>
+
+      <BuildingMetrics />
 
       <LineChart
         title="ru máximo (tras el sismo, tiempo en escala log)"

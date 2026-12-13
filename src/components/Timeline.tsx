@@ -1,5 +1,6 @@
 "use client";
 
+import { buildingExplanation, damageProgress } from "@/engine/building";
 import { maxRuAt, noLiquefactionReason, type SimulationResult } from "@/engine/simulate";
 import { useSim } from "@/store/useSim";
 import { formatTime } from "./ResultsPanel";
@@ -21,12 +22,17 @@ function phaseMessage(frame: number, maxRu: number, result: SimulationResult): s
 
 export function Timeline() {
   const result = useSim((s) => s.result);
+  const buildingResult = useSim((s) => s.buildingResult);
   const playhead = useSim((s) => s.playhead);
   const playing = useSim((s) => s.playing);
   const speed = useSim((s) => s.speed);
   const { play, pause, restart, seek, setSpeed } = useSim.getState();
   const frame = Math.floor(playhead);
-  const message = phaseMessage(frame, maxRuAt(result, frame), result);
+  const damage = damageProgress(buildingResult, playhead);
+  const message =
+    damage > 0 && damage < 1
+      ? buildingExplanation(buildingResult)
+      : phaseMessage(frame, maxRuAt(result, frame), result);
 
   return (
     <footer className="sticky bottom-0 z-10 border-t border-white/10 bg-stone-900 px-4 py-3">
