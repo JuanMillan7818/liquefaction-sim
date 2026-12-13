@@ -26,6 +26,7 @@ export const PRESETS: Preset[] = [
       finesPct: 5,
       soilType: "arena",
       saturationPct: 100,
+      pgaG: null,
     },
   },
   {
@@ -42,6 +43,7 @@ export const PRESETS: Preset[] = [
       finesPct: 15,
       soilType: "arena",
       saturationPct: 100,
+      pgaG: null,
     },
   },
   {
@@ -58,6 +60,27 @@ export const PRESETS: Preset[] = [
       finesPct: 10,
       soilType: "arena",
       saturationPct: 100,
+      pgaG: null,
+    },
+  },
+  {
+    // Mw 7.4 at ~108 km depth (USGS). PGA recorded by SGC at Jamundi, ~202 km from
+    // the epicentre. The shallow-crust PGA relation does not apply at this depth.
+    // The soil profile is assumed: no site data was available.
+    id: "colombia-2026",
+    name: "Inspirado en Colombia 2026",
+    note: "10 de agosto, Mw 7.4, San José del Palmar (Chocó), a unos 108 km de profundidad. Usa los 0.43 g registrados en Jamundí, a 202 km. El suelo es supuesto: la licuefacción se reportó como posible, sin confirmar.",
+    scenario: {
+      magnitude: 7.4,
+      distanceKm: 202,
+      waterTableM: 2,
+      capThicknessM: 1,
+      sandThicknessM: 8,
+      n160: 10,
+      finesPct: 15,
+      soilType: "arena",
+      saturationPct: 100,
+      pgaG: 0.43,
     },
   },
   {
@@ -74,6 +97,7 @@ export const PRESETS: Preset[] = [
       finesPct: 5,
       soilType: "arena",
       saturationPct: 100,
+      pgaG: null,
     },
   },
 ];
